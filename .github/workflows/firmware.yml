@@ -1,0 +1,68 @@
+name: firmware
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchains
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc-arm-none-eabi qemu-system-arm clang lld
+          pip install numpy pytest wasmtime
+      - uses: actions/cache@v4
+        with:
+          path: data/mitdb
+          key: mitdb-1.0.0
+      - name: Download and verify the MIT-BIH records
+        run: |
+          tools/fetch_mitdb.sh
+          python tools/mitdb.py verify data/mitdb
+          python tools/mitdb.py export data/mitdb data/raw
+      - name: Build firmware (Cortex-M3), host tools and WebAssembly
+        run: make firmware host wasm
+      - name: C unit tests with sanitizers
+        run: make unit
+      - name: Score all 48 records against the cardiologists' annotations
+        run: make score
+      - name: Firmware in QEMU must match the host build on every record
+        run: python tools/on_target.py
+      - name: WebAssembly build must match the host build on every record
+        run: python tools/check_wasm.py
+      - name: Python tests
+        run: python -m pytest -q tests
+      - name: Console data
+        run: python tools/site_data.py
+      - uses: actions/upload-pages-artifact@v3
+        if: github.ref == 'refs/heads/main'
+        with:
+          path: site
+          name: github-pages-${{ github.run_attempt }}
+
+  pages:
+    if: github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4
+        with:
+          artifact_name: github-pages-${{ github.run_attempt }}

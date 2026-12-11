@@ -1,0 +1,621 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>systole — heart-rate monitor firmware, tested on real ECGs</title>
+<meta name="description" content="Firmware for a heart-rate monitor in C for an Arm Cortex-M3, scored beat by beat against 48 real hospital ECG recordings, running here in your browser.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%277%27 fill=%27%231d2126%27/%3E%3Cpath d=%27M3 18h7l2-5 3 11 3-17 3 11h8%27 fill=%27none%27 stroke=%27%23ffb000%27 stroke-width=%272.4%27 stroke-linejoin=%27round%27/%3E%3C/svg%3E">
+<style>
+@font-face{font-family:"Plex";src:url(fonts/IBMPlexSansCondensed-Regular.woff2) format("woff2");font-weight:400;font-display:swap}
+@font-face{font-family:"Plex";src:url(fonts/IBMPlexSansCondensed-Medium.woff2) format("woff2");font-weight:500;font-display:swap}
+@font-face{font-family:"Plex";src:url(fonts/IBMPlexSansCondensed-SemiBold.woff2) format("woff2");font-weight:600;font-display:swap}
+@font-face{font-family:"Plex";src:url(fonts/IBMPlexSansCondensed-Bold.woff2) format("woff2");font-weight:700;font-display:swap}
+
+:root{
+  --bench:#e7e9ec; --panel:#f6f7f8; --ink:#15181b; --ink-2:#4b5159; --ink-3:#6f767f; --hair:#c9ced4;
+  --paper:#fff3f0; --grid-minor:#f7cfc8; --grid-major:#eca092; --trace:#1a1416;
+  --device:#1d2126; --glass:#0c0f12; --amber:#ffb000; --amber-dim:#1f1704;
+  --found:#1f5fbf; --missed:#d9480f; --extra:#7b3fa0;
+  --sans:"Plex",ui-sans-serif,system-ui,sans-serif;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+body{margin:0;background:var(--bench);color:var(--ink);font:400 17px/1.55 var(--sans);-webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums}
+a{color:var(--ink);text-decoration-color:var(--found);text-decoration-thickness:2px;text-underline-offset:3px}
+:focus-visible{outline:3px solid var(--found);outline-offset:2px;border-radius:3px}
+.wrap{max-width:1180px;margin:0 auto;padding:0 28px}
+h1,h2,h3{margin:0;font-weight:700;letter-spacing:-.015em}
+h2{font-size:clamp(30px,3.6vw,44px);line-height:1.08;max-width:20ch}
+h3{font-size:20px;line-height:1.25}
+p{margin:0 0 1em;max-width:66ch}
+.small{font-size:14.5px;color:var(--ink-2)}
+section{padding:72px 0 8px}
+.head{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:40px;align-items:end;margin-bottom:26px}
+.head p{margin:0;color:var(--ink-2)}
+
+/* hero */
+.hero{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);gap:44px;align-items:center;padding:56px 0 28px}
+.hero h1{font-size:clamp(64px,9vw,120px);line-height:.9;letter-spacing:-.04em;font-weight:700}
+.hero .lede{font-size:21px;line-height:1.5;margin-top:20px;max-width:40ch}
+.facts{display:flex;flex-wrap:wrap;gap:12px 34px;margin:26px 0 0;padding:0;list-style:none}
+.facts b{display:block;font-size:30px;line-height:1.1;font-weight:700}
+.facts span{font-size:14px;color:var(--ink-2)}
+.links{display:flex;gap:12px;flex-wrap:wrap;margin-top:26px}
+.btn{display:inline-flex;align-items:center;gap:8px;padding:10px 18px;border-radius:8px;border:1.5px solid var(--ink);font:600 15px var(--sans);text-decoration:none;color:var(--ink);background:transparent;cursor:pointer}
+.btn.dark{background:var(--ink);color:#fff}
+.btn:hover{border-color:var(--found)}
+
+/* the device */
+.device{background:var(--device);border-radius:22px;padding:22px 22px 18px;color:#cfd5db;box-shadow:inset 0 1px 0 rgba(255,255,255,.07),0 18px 40px -18px rgba(10,14,20,.55)}
+.device .top{display:flex;justify-content:space-between;align-items:center;font-size:13px;letter-spacing:.02em;color:#8d969f}
+.device .brand{font-weight:700;color:#dfe4e8;font-size:15px}
+.glass{background:var(--glass);border-radius:12px;margin:14px 0 14px;padding:16px 18px;display:grid;grid-template-columns:auto 1fr;gap:6px 18px;align-items:center}
+.seg{height:86px;display:block}
+.glass .unit{font-size:14px;color:#8a6a1c;font-weight:600;align-self:end;padding-bottom:6px}
+.led{width:14px;height:14px;border-radius:50%;background:#3b1210;box-shadow:inset 0 0 0 2px #1a0807;transition:background .06s}
+.led.on{background:#ff3b2e;box-shadow:0 0 14px 3px rgba(255,59,46,.65)}
+.readout{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;font-size:13px;color:#8d969f}
+.readout b{display:block;font-size:19px;color:#e9edf0;font-weight:600}
+.readout .found b{color:#8fb4ff}
+.readout .missed b{color:#ff9a6b}
+.readout .extra b{color:#d3a6f0}
+
+/* strip */
+.strip-card{background:var(--panel);border:1px solid var(--hair);border-radius:16px;padding:16px}
+.controls{display:flex;gap:10px 18px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{border:1.5px solid var(--hair);background:#fff;border-radius:7px;padding:5px 11px;font:600 14px var(--sans);color:var(--ink);cursor:pointer}
+.chip[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:#fff}
+.segbtn{display:inline-flex;border:1.5px solid var(--hair);border-radius:7px;overflow:hidden;background:#fff}
+.segbtn button{border:0;background:transparent;padding:5px 11px;font:600 14px var(--sans);cursor:pointer;color:var(--ink)}
+.segbtn button[aria-pressed="true"]{background:var(--ink);color:#fff}
+canvas.strip{display:block;width:100%;height:280px;border-radius:6px;background:var(--paper)}
+.legend{display:flex;gap:6px 20px;flex-wrap:wrap;font-size:14px;color:var(--ink-2);margin-top:10px}
+.legend svg{vertical-align:-3px;margin-right:5px}
+.story{font-size:15.5px;color:var(--ink-2);margin:10px 0 0}
+
+/* pipeline */
+canvas.stages{display:block;width:100%;height:360px;border-radius:6px;background:#fff;border:1px solid var(--hair)}
+.stage-notes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:22px;margin-top:18px}
+.stage-notes h3{font-size:17px}
+.stage-notes p{font-size:15px;color:var(--ink-2)}
+
+/* scores */
+.totals{display:flex;flex-wrap:wrap;gap:14px 40px;margin-bottom:22px}
+.totals b{display:block;font-size:34px;line-height:1.05}
+.totals span{font-size:14px;color:var(--ink-2)}
+.tiles{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:6px}
+.tile{position:relative;background:#fff;border:1px solid var(--hair);border-radius:8px;padding:8px 9px 9px;font-size:13px;line-height:1.3;cursor:default}
+.tile b{display:block;font-size:16px}
+.tile .bar{height:5px;border-radius:3px;margin-top:6px;background:var(--bench);overflow:hidden}
+.tile .bar i{display:block;height:100%;background:var(--missed)}
+.tile.playable{cursor:pointer}
+.tile.playable b::after{content:" ▸";color:var(--found);font-size:13px}
+.tile.paced{background:repeating-linear-gradient(135deg,#fff 0 6px,#f1f2f4 6px 8px)}
+.tip{position:fixed;pointer-events:none;z-index:9;background:var(--ink);color:#fff;font-size:13.5px;line-height:1.45;padding:9px 11px;border-radius:8px;max-width:300px;opacity:0;transition:opacity .1s}
+
+/* chip section */
+.chipgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:22px}
+.card{background:var(--panel);border:1px solid var(--hair);border-radius:16px;padding:20px}
+.mem{margin:14px 0 4px}
+.mem .row{display:grid;grid-template-columns:70px minmax(0,1fr) 150px;gap:12px;align-items:center;font-size:14px;margin:8px 0}
+.mem .track{height:18px;background:#fff;border:1px solid var(--hair);border-radius:4px;position:relative;overflow:hidden}
+.mem .fill{position:absolute;top:0;bottom:0;left:0}
+.big{font-size:40px;font-weight:700;line-height:1.05}
+.arch svg{width:100%;height:auto;display:block}
+.arch text{font:500 13px var(--sans);fill:var(--ink)}
+.arch .sub{font-size:11.5px;fill:var(--ink-3);font-weight:400}
+
+/* frame */
+.bytes{display:flex;flex-wrap:wrap;gap:3px;margin:10px 0 4px}
+.byte{font:500 13px ui-monospace,SFMono-Regular,Menlo,monospace;width:30px;text-align:center;padding:5px 0;border-radius:4px;background:#fff;border:1px solid var(--hair)}
+.byte.delim{background:var(--ink);color:#fff;border-color:var(--ink)}
+.byte.code{border-style:dashed}
+.fields{display:flex;flex-wrap:wrap;gap:3px}
+.field{border:1px solid var(--hair);border-radius:6px;padding:5px 6px 6px;background:#fff}
+.field .bs{display:flex;gap:3px}
+.field .bs span{font:500 13px ui-monospace,SFMono-Regular,Menlo,monospace;width:26px;text-align:center}
+.field small{display:block;font-size:12px;color:var(--ink-2);margin-top:3px;line-height:1.25}
+.field.payload{background:#eef3fb}
+
+/* tests */
+.tests{columns:3 250px;column-gap:28px;font-size:15px}
+.t{break-inside:avoid;display:grid;grid-template-columns:20px minmax(0,1fr);padding:6px 0;border-bottom:1px solid var(--hair)}
+.t .ok{color:#1f7a3f;font-weight:700}
+.t small{display:block;color:var(--ink-3);font-size:13px}
+
+footer{margin-top:70px;border-top:1px solid var(--hair);padding:26px 0 60px;font-size:14px;color:var(--ink-2)}
+footer .cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px}
+
+@media (max-width:980px){
+  .hero,.head,.chipgrid{grid-template-columns:minmax(0,1fr)}
+  .stage-notes{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .tiles{grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+@media (max-width:560px){
+  .stage-notes{grid-template-columns:minmax(0,1fr)}
+  .tiles{grid-template-columns:repeat(3,minmax(0,1fr))}
+  footer .cols{grid-template-columns:minmax(0,1fr)}
+  canvas.strip{height:220px}
+}
+</style>
+</head>
+<body>
+<main class="wrap" id="app"><p style="padding:120px 0;color:var(--ink-2)">Loading the monitor…</p></main>
+<div class="tip" id="tip"></div>
+<script>
+"use strict";
+const $ = (s, el = document) => el.querySelector(s);
+const fmt = n => n == null ? "–" : Math.round(n).toLocaleString("en-US");
+const pct = (x, d = 2) => (x * 100).toFixed(d) + "%";
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const FS = 360, TOL = 54;
+const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/* ---------- 7-segment digits, drawn as SVG polygons ---------- */
+const SEGS = {0:"abcdef",1:"bc",2:"abged",3:"abgcd",4:"fgbc",5:"afgcd",6:"afgedc",7:"abc",8:"abcdefg",9:"abcdfg","-":"g"," ":""};
+function segDigit(ch, x, on, off){
+  const w = 34, h = 62, t = 7, s = 2.5;   /* width, height, thickness, slant gap */
+  const P = {
+    a:[[x+t,0],[x+w-t,0],[x+w-t-s*2,t],[x+t+s*2,t]],
+    b:[[x+w,t],[x+w,h/2-s],[x+w-t,h/2-t/2-s],[x+w-t,t+s*2]],
+    c:[[x+w,h/2+s],[x+w,h-t],[x+w-t,h-t-s*2],[x+w-t,h/2+t/2+s]],
+    d:[[x+t,h],[x+w-t,h],[x+w-t-s*2,h-t],[x+t+s*2,h-t]],
+    e:[[x,h/2+s],[x,h-t],[x+t,h-t-s*2],[x+t,h/2+t/2+s]],
+    f:[[x,t],[x,h/2-s],[x+t,h/2-t/2-s],[x+t,t+s*2]],
+    g:[[x+t,h/2-t/2],[x+w-t,h/2-t/2],[x+w-t+3,h/2],[x+w-t,h/2+t/2],[x+t,h/2+t/2],[x+t-3,h/2]],
+  };
+  const lit = SEGS[ch] ?? "";
+  return Object.entries(P).map(([k, pts]) => `<polygon points="${pts.map(p => p.join(",")).join(" ")}" fill="${lit.includes(k) ? on : off}"/>`).join("");
+}
+function sevenSeg(text, digits = 3){
+  const s = String(text).padStart(digits, " ").slice(-digits);
+  let g = "";
+  for (let i = 0; i < digits; i++) g += segDigit(s[i], i * 44, "var(--amber)", "var(--amber-dim)");
+  return `<svg class="seg" viewBox="-2 -2 ${digits * 44} 66" role="img" aria-label="${esc(text)} beats per minute"><g transform="skewX(-6)">${g}</g></svg>`;
+}
+
+/* ---------- boot ---------- */
+let DOC, WASM;
+Promise.all([
+  fetch("data/systole.json").then(r => r.json()),
+  WebAssembly.instantiateStreaming ? WebAssembly.instantiateStreaming(fetch("systole.wasm")) : fetch("systole.wasm").then(r => r.arrayBuffer()).then(b => WebAssembly.instantiate(b)),
+]).then(([doc, w]) => { DOC = doc; WASM = w.instance.exports; render(); })
+  .catch(e => { $("#app").innerHTML = `<p style="padding:120px 0">The monitor could not start (${esc(e.message)}).</p>`; });
+
+function render(){
+  const S = DOC.score, all = S.all_48, fw = DOC.firmware, T = DOC.on_target;
+  const insn = T ? T.emulator.map(r => r.insn_per_sample).sort((a, b) => a - b) : [];
+  const stackMax = T ? Math.max(...T.emulator.map(r => r.stack_used)) : null;
+  $("#app").innerHTML = `
+  <header class="hero">
+    <div>
+      <h1>systole</h1>
+      <p class="lede">Firmware for a heart-rate monitor, written in C for a small Arm chip. Tested on 48 real hospital recordings, it found ${pct(all.se)} of the ${fmt(all.beats)} heartbeats that cardiologists marked. The strip below is that same C code, running in your browser.</p>
+      <ul class="facts">
+        <li><b>${pct(all.se)}</b><span>of beats found</span></li>
+        <li><b>${pct(all.ppv)}</b><span>of detections real</span></li>
+        <li><b>${(fw.text / 1024).toFixed(1)} KB</b><span>of flash</span></li>
+        <li><b>${insn.length ? Math.round(insn[insn.length >> 1]) : "–"}</b><span>instructions per sample, median</span></li>
+      </ul>
+      <div class="links">
+        <a class="btn dark" href="#scores">See every record’s score</a>
+        <a class="btn" href="#chip">What runs on the chip</a>
+        <a class="btn" href="https://github.com/Michaelhoang8/systole">Code on GitHub</a>
+      </div>
+    </div>
+    <div class="device" aria-label="The monitor">
+      <div class="top"><span class="brand">systole</span><span id="dev-rec">record 100 · MLII</span></div>
+      <div class="glass"><div id="seg">${sevenSeg("---")}</div><div><div class="led" id="led" aria-hidden="true"></div><div class="unit">beats / min</div></div></div>
+      <div class="readout">
+        <div class="found"><b id="n-found">0</b>found</div>
+        <div class="missed"><b id="n-missed">0</b>missed</div>
+        <div class="extra"><b id="n-extra">0</b>extra</div>
+      </div>
+      <div class="readout" style="margin-top:10px">
+        <div><b id="n-time">0:00</b>of 10:00</div>
+        <div><b>${fmt(DOC.wasm_bytes)}</b>bytes of WebAssembly</div>
+        <div><b>360</b>samples / s</div>
+      </div>
+    </div>
+  </header>
+
+  <div class="strip-card">
+    <div class="controls">
+      <div class="chips" id="rec-chips" role="group" aria-label="Recording">${DOC.excerpts.map(e => `<button class="chip" data-r="${e.record}" aria-pressed="${e.record === "100"}">${e.record}</button>`).join("")}</div>
+      <div class="segbtn" role="group" aria-label="Speed">${[1, 4, 16].map(v => `<button data-speed="${v}" aria-pressed="${v === 4}">${v}×</button>`).join("")}</div>
+      <button class="btn" id="play" style="padding:5px 14px">Pause</button>
+    </div>
+    <canvas class="strip" id="strip" role="img" aria-label="A scrolling ECG strip: the recorded trace, the cardiologists' beat labels above it and the detector's beats below it."></canvas>
+    <div class="legend">
+      <span><b style="font-weight:700">N V A</b> &nbsp;beats marked by cardiologists, with their type</span>
+      <span><svg width="10" height="14"><rect x="3" y="1" width="3" height="12" rx="1.5" fill="var(--found)"/></svg>beat found by the firmware</span>
+      <span><svg width="16" height="16"><circle cx="8" cy="8" r="6" fill="none" stroke="var(--missed)" stroke-width="2.2"/></svg>missed</span>
+      <span><svg width="14" height="14"><path d="M2 2 12 12M12 2 2 12" stroke="var(--extra)" stroke-width="2.4" stroke-linecap="round"/></svg>extra</span>
+      <span>Paper at 25 mm/s and 10 mm/mV, as on a hospital ECG.</span>
+    </div>
+    <p class="story" id="story"></p>
+  </div>
+
+  <section id="stages">
+    <div class="head">
+      <h2>How it finds a beat</h2>
+      <p>Every sample goes through the same few integer steps, about ${insn.length ? Math.round(insn[insn.length >> 1]) : 170} instructions in all. These lanes follow the strip above, so you can watch each beat’s hump cross the line.</p>
+    </div>
+    <canvas class="stages" id="stage-canvas" role="img" aria-label="The detector's signal at three stages, following the strip: band-passed signal, the integrator with its threshold, and the decisions."></canvas>
+    <div class="stage-notes">
+      <article><h3>1. Band-pass</h3><p>Two integer filters keep 5–11 Hz, where the QRS complex lives, and drop baseline drift and most muscle noise.</p></article>
+      <article><h3>2. Slope, squared</h3><p>A five-point derivative measures how steeply the signal moves; squaring makes every steep stretch positive and favours the sharpest ones.</p></article>
+      <article><h3>3. Integrate 150 ms</h3><p>A moving sum over 150 ms turns each QRS into one smooth hump. Its peak is compared with a threshold that adapts to the signal and noise levels.</p></article>
+      <article><h3>4. Decide</h3><p>Peaks within 200 ms of a beat are ignored; gentle peaks soon after a beat are T waves. After a long gap, the best rejected peak is reconsidered.</p></article>
+    </div>
+  </section>
+
+  <section id="scores">
+    <div class="head">
+      <h2>Scored against cardiologists</h2>
+      <p>Every record of the MIT-BIH Arrhythmia Database, scored the way medical standard ANSI/AAMI EC57 prescribes: a marked beat counts as found if the firmware reports one within 150 ms. Episodes of ventricular flutter are left out, as the standard requires.</p>
+    </div>
+    <div class="totals">
+      <div><b>${fmt(all.beats)}</b><span>beats marked</span></div>
+      <div><b>${fmt(all.fn)}</b><span>missed</span></div>
+      <div><b>${fmt(all.fp)}</b><span>extra detections</span></div>
+      <div><b>${pct(S.unpaced_44.se)} / ${pct(S.unpaced_44.ppv)}</b><span>on the 44 records without pacemakers</span></div>
+    </div>
+    <div class="tiles" id="tiles"></div>
+    <p class="small" style="margin-top:12px">Each tile is one half-hour recording; the bar grows with its missed plus extra beats. Striped tiles are paced. Records with ▸ can be played on the strip.</p>
+  </section>
+
+  <section id="chip">
+    <div class="head">
+      <h2>What runs on the chip</h2>
+      <p>The firmware targets the TI Stellaris LM3S6965, a Cortex-M3 with 256 KB of flash and 64 KB of RAM, and runs on it in the QEMU emulator. No operating system, no heap, no C library.</p>
+    </div>
+    <div class="chipgrid">
+      <div class="card">
+        <h3>Memory</h3>
+        <div class="mem" id="mem"></div>
+        <p class="small">${stackMax ? `The deepest stack ever touched while processing all 48 records was ${stackMax} bytes, measured by painting the stack at boot and checking how much of the pattern survived.` : ""}</p>
+      </div>
+      <div class="card">
+        <h3>Same answer everywhere</h3>
+        <div class="big">${T ? `${T.emulator.filter(r => r.identical).length} of ${T.emulator.length}` : "–"}</div>
+        <p class="small">records gave byte-for-byte the same beats on the emulated Cortex-M3 as on the build machine, and the browser build matches too. ${T ? `A minute of ${T.uart.length} records also went through the real UART interrupt path, with no lost or corrupt frames.` : ""}</p>
+        <h3 style="margin-top:14px">Cost per sample</h3>
+        <svg id="insn" viewBox="0 0 520 70" style="width:100%;height:auto" role="img" aria-label="Instructions per sample for each record"></svg>
+        <p class="small">${insn.length ? `${Math.round(insn[0])}–${Math.round(insn[insn.length - 1])} instructions per sample across the 48 records, counted by QEMU. At 360 samples a second that is under 0.2% of a 50 MHz Cortex-M3.` : ""}</p>
+      </div>
+      <div class="card arch" style="grid-column:1/-1">
+        <h3>Inside the firmware</h3>
+        <div id="arch"></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="wire">
+    <div class="head">
+      <h2>On the wire</h2>
+      <p>The monitor talks to its host over a serial line. Each message is checked with a CRC-16 and wrapped with COBS, so a zero byte always means “end of frame” and a receiver that loses bytes resynchronises at the next one. This is the first beat of record 100, exactly as the firmware sent it.</p>
+    </div>
+    <div class="card" id="frame"></div>
+  </section>
+
+  <section id="tests">
+    <div class="head">
+      <h2>Checks that run on every change</h2>
+      <p>C unit tests built with AddressSanitizer and UndefinedBehaviorSanitizer, the full 48-record score, and the firmware in QEMU compared against the host build. Every warning is an error.</p>
+    </div>
+    <div class="tests" id="test-list"></div>
+  </section>
+
+  <footer>
+    <div class="cols">
+      <div>
+        <p><b>Data:</b> <a href="https://physionet.org/content/mitdb/1.0.0/">MIT-BIH Arrhythmia Database</a> (Moody &amp; Mark), from PhysioNet, Open Data Commons Attribution License 1.0. Every record was checked against the checksums in its header.</p>
+        <p>This is a portfolio project, not a medical device. It has not been validated for clinical use.</p>
+      </div>
+      <div>
+        <p>Type: IBM Plex Sans Condensed, SIL Open Font License.</p>
+        <p>Detector design after Pan &amp; Tompkins, “A Real-Time QRS Detection Algorithm”, IEEE Trans. Biomed. Eng., 1985. The C implementation is original.</p>
+      </div>
+    </div>
+  </footer>`;
+
+  tiles(); memory(); insnChart(insn); architecture(); frame(); tests();
+  player();
+}
+
+/* ---------- live player: strip + stages ---------- */
+function player(){
+  const strip = $("#strip"), stages = $("#stage-canvas");
+  const mem = () => WASM.memory.buffer;
+  let rec = null, raw = null, ann = [], vf = [], gain = 200, base = 1024;
+  let bp, mwi, thr, det = [], fed = 0, t = 0, speed = 4, playing = !reduceMotion, last = 0;
+  let matchedAnn, matchedDet, evalAnn = 0, evalDet = 0, counts = {found: 0, missed: 0, extra: 0};
+  let ledUntil = 0, lastBeatShown = -1, hr = 0;
+
+  async function load(r){
+    rec = DOC.excerpts.find(e => e.record === r);
+    const [bin, meta] = await Promise.all([fetch(`data/rec/${r}.bin`).then(x => x.arrayBuffer()), fetch(`data/rec/${r}.json`).then(x => x.json())]);
+    raw = new Int16Array(bin); ann = meta.beats; vf = meta.vf; gain = rec.gain; base = rec.baseline;
+    bp = new Int32Array(raw.length); mwi = new Uint32Array(raw.length); thr = new Uint32Array(raw.length);
+    det = []; fed = 0; t = FS * 6; evalAnn = evalDet = 0;   /* start with a full strip */
+    matchedAnn = new Uint8Array(ann.length); matchedDet = [];
+    counts = {found: 0, missed: 0, extra: 0}; hr = 0; lastBeatShown = -1;
+    WASM.sys_init();
+    feed(t);
+    $("#dev-rec").textContent = `record ${r} · ${rec.lead}`;
+    $("#story").textContent = rec.story + (rec.patient ? ` Patient: ${rec.patient.split(" ").slice(0, 2).join(", ").replace(/^(\d+), ([MF])$/, (m, a, s) => `${a}, ${s === "M" ? "male" : "female"}`)}.` : "");
+    document.querySelectorAll("#rec-chips .chip").forEach(c => c.setAttribute("aria-pressed", c.dataset.r === r));
+    draw();
+  }
+
+  /* run the detector up to sample `upto` */
+  function feed(upto){
+    upto = Math.min(upto, raw.length);
+    while (fed < upto){
+      const n = Math.min(4096, upto - fed);
+      new Int16Array(mem(), WASM.sys_samples(), 4096).set(raw.subarray(fed, fed + n));
+      const k = WASM.sys_push(n);
+      bp.set(new Int32Array(mem(), WASM.sys_trace_bp(), n), fed);
+      mwi.set(new Uint32Array(mem(), WASM.sys_trace_mwi(), n), fed);
+      thr.set(new Uint32Array(mem(), WASM.sys_trace_thr(), n), fed);
+      const bs = new Uint32Array(mem(), WASM.sys_beat_sample(), k), fl = new Uint8Array(mem(), WASM.sys_beat_flags(), k);
+      for (let i = 0; i < k; i++){ det.push({s: bs[i], f: fl[i], at: fed + n}); matchedDet.push(0); }
+      fed += n;
+      hr = WASM.sys_heart_rate_x10();
+    }
+    score(upto);
+  }
+
+  const inVf = s => vf.some(([a, b]) => s >= a && s <= b);
+  /* score beats once they are a second behind the pen, like tools/score.py */
+  function score(now){
+    const settled = now - FS;
+    let j = 0;
+    while (evalAnn < ann.length && ann[evalAnn][0] < settled){
+      const a = ann[evalAnn][0];
+      if (!inVf(a)){
+        let best = -1;
+        for (let k = Math.max(0, j); k < det.length; k++){
+          if (det[k].s > a + TOL) break;
+          if (det[k].s >= a - TOL && !matchedDet[k] && (best < 0 || Math.abs(det[k].s - a) < Math.abs(det[best].s - a))) best = k;
+        }
+        if (best >= 0){ matchedDet[best] = 1; matchedAnn[evalAnn] = 1; counts.found++; }
+        else { matchedAnn[evalAnn] = 2; counts.missed++; }
+      } else matchedAnn[evalAnn] = 3;
+      evalAnn++;
+    }
+    while (evalDet < det.length && det[evalDet].s < settled - TOL){
+      if (!matchedDet[evalDet] && !inVf(det[evalDet].s)){ matchedDet[evalDet] = 2; counts.extra++; }
+      evalDet++;
+    }
+  }
+
+  function frame(ts){
+    const dt = Math.min(0.1, (ts - (last || ts)) / 1000); last = ts;
+    if (playing && raw){
+      t = Math.min(raw.length, t + dt * FS * speed);
+      feed(Math.floor(t));
+      if (t >= raw.length){ playing = false; $("#play").textContent = "Replay"; }
+    }
+    draw();
+    requestAnimationFrame(frame);
+  }
+
+  function sizeCanvas(c){
+    const dpr = window.devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight;
+    if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)){ c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
+    const g = c.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); return [g, w, h];
+  }
+
+  function draw(){
+    if (!raw) return;
+    const now = Math.floor(t);
+    drawStrip(now); drawStages(now); readouts(now);
+  }
+
+  function drawStrip(now){
+    const [g, w, h] = sizeCanvas(strip);
+    const mmPx = w / 150;                       /* 6 s at 25 mm/s = 150 mm */
+    const span = 6 * FS, x0 = now - span, sx = s => (s - x0) / span * w;
+    g.clearRect(0, 0, w, h);
+    /* paper grid that moves with the paper: 1 mm minor, 5 mm major */
+    const offMm = (x0 / FS * 25) % 5;
+    for (let mm = -offMm; mm * mmPx < w; mm += 1){
+      const major = Math.abs(((mm + offMm) % 5 + 5) % 5) < 1e-6 || Math.abs(((mm + offMm) % 5 + 5) % 5 - 5) < 1e-6;
+      g.strokeStyle = major ? "#eca092" : "#f7cfc8"; g.lineWidth = major ? 1 : .6;
+      const x = Math.round(mm * mmPx) + .5; g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke();
+    }
+    for (let mm = 0; mm * mmPx < h; mm += 1){
+      const major = mm % 5 === 0; g.strokeStyle = major ? "#eca092" : "#f7cfc8"; g.lineWidth = major ? 1 : .6;
+      const y = Math.round(mm * mmPx) + .5; g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke();
+    }
+    /* flutter episodes, left out of scoring */
+    vf.forEach(([a, b]) => { if (b > x0 && a < now){ g.fillStyle = "rgba(123,63,160,.10)"; g.fillRect(sx(Math.max(a, x0)), 0, sx(Math.min(b, now)) - sx(Math.max(a, x0)), h); } });
+    /* trace: 10 mm per mV, centred */
+    const midY = h * .52, mv = 10 * mmPx;
+    g.strokeStyle = "#1a1416"; g.lineWidth = 1.5; g.lineJoin = "round"; g.beginPath();
+    const step = Math.max(1, Math.floor(span / w / 1.5));
+    for (let s = Math.max(0, x0); s <= now; s += step){
+      const y = midY - (raw[s] - base) / gain * mv;
+      s === Math.max(0, x0) ? g.moveTo(sx(s), y) : g.lineTo(sx(s), y);
+    }
+    g.stroke();
+    /* pen */
+    g.fillStyle = "#1a1416"; g.beginPath(); g.arc(sx(now), midY - (raw[Math.max(0, now - 1)] - base) / gain * mv, 3.5, 0, 7); g.fill();
+    /* cardiologist labels above */
+    g.font = "600 13px Plex, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
+    for (let i = 0; i < ann.length; i++){
+      const [s, sym] = ann[i]; if (s < x0) continue; if (s > now) break;
+      const x = sx(s);
+      g.fillStyle = sym === "N" ? "#4b5159" : "#15181b"; g.fillText(sym === "/" ? "P" : sym, x, 16);
+      if (matchedAnn[i] === 2){ g.strokeStyle = "#d9480f"; g.lineWidth = 2.2; g.beginPath(); g.arc(x, 16, 10, 0, 7); g.stroke(); }
+    }
+    /* detector beats below */
+    for (let i = 0; i < det.length; i++){
+      const d = det[i]; if (d.s < x0) continue; if (d.s > now) break;
+      const x = sx(d.s);
+      if (matchedDet[i] === 2){
+        g.strokeStyle = "#7b3fa0"; g.lineWidth = 2.4; g.lineCap = "round"; g.beginPath();
+        g.moveTo(x - 6, h - 22); g.lineTo(x + 6, h - 10); g.moveTo(x + 6, h - 22); g.lineTo(x - 6, h - 10); g.stroke();
+      } else { g.fillStyle = "#1f5fbf"; g.beginPath(); g.roundRect ? g.roundRect(x - 1.5, h - 26, 3, 18, 1.5) : g.rect(x - 1.5, h - 26, 3, 18); g.fill(); }
+    }
+    /* time scale */
+    g.fillStyle = "#6f767f"; g.font = "500 12px Plex, sans-serif"; g.textAlign = "left";
+    for (let sec = Math.ceil(x0 / FS); sec * FS <= now; sec++){ if (sec % 1 === 0 && sec >= 0) g.fillText(`${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`, sx(sec * FS) + 3, h - 36); }
+  }
+
+  function drawStages(now){
+    const [g, w, h] = sizeCanvas(stages);
+    g.clearRect(0, 0, w, h);
+    const span = 4 * FS, x0 = Math.max(0, now - span), sx = s => (s - (now - span)) / span * w;
+    const lanes = [["Band-passed signal", 0, .40], ["Integrator and its threshold", .40, .82], ["Decisions", .82, 1]];
+    g.font = "600 13px Plex, sans-serif"; g.textBaseline = "top"; g.textAlign = "left";
+    lanes.forEach(([label, a, b], k) => { g.fillStyle = "#4b5159"; g.fillText(label, 8, a * h + 6); if (k) { g.strokeStyle = "#c9ced4"; g.beginPath(); g.moveTo(0, a * h + .5); g.lineTo(w, a * h + .5); g.stroke(); } });
+    /* lane 1: band-passed */
+    let bmax = 1; for (let s = x0; s < now; s++) bmax = Math.max(bmax, Math.abs(bp[s]));
+    const y1 = s => .22 * h - bp[s] / bmax * .15 * h;
+    g.strokeStyle = "#15181b"; g.lineWidth = 1.3; g.beginPath();
+    for (let s = x0; s < now; s++) s === x0 ? g.moveTo(sx(s), y1(s)) : g.lineTo(sx(s), y1(s));
+    g.stroke();
+    /* lane 2: integrator + threshold */
+    let mmax = 1; for (let s = x0; s < now; s++) mmax = Math.max(mmax, mwi[s], thr[s]);
+    const y2 = v => .80 * h - v / mmax * .34 * h;
+    g.fillStyle = "rgba(31,95,191,.16)"; g.beginPath(); g.moveTo(sx(x0), y2(0));
+    for (let s = x0; s < now; s++) g.lineTo(sx(s), y2(mwi[s]));
+    g.lineTo(sx(now - 1), y2(0)); g.closePath(); g.fill();
+    g.strokeStyle = "#1f5fbf"; g.lineWidth = 1.5; g.beginPath();
+    for (let s = x0; s < now; s++) s === x0 ? g.moveTo(sx(s), y2(mwi[s])) : g.lineTo(sx(s), y2(mwi[s]));
+    g.stroke();
+    g.strokeStyle = "#d9480f"; g.setLineDash([5, 4]); g.lineWidth = 1.5; g.beginPath();
+    let started = false;
+    for (let s = x0; s < now; s += 4){ if (!thr[s]) { started = false; continue; } const y = y2(thr[s]); started ? g.lineTo(sx(s), y) : (g.moveTo(sx(s), y), started = true); }
+    g.stroke(); g.setLineDash([]);
+    g.fillStyle = "#d9480f"; g.font = "500 12px Plex, sans-serif"; g.textAlign = "right";
+    if (thr[now - 1]) g.fillText("threshold", w - 8, y2(thr[now - 1]) - 16);
+    /* lane 3: decisions */
+    g.textAlign = "center";
+    for (const d of det){
+      if (d.s < x0 || d.s > now) continue;
+      const x = sx(d.s), y = .91 * h;
+      g.fillStyle = "#1f5fbf"; g.beginPath(); g.arc(x, y, 5, 0, 7); g.fill();
+      if (d.f & 1){ g.fillStyle = "#15181b"; g.font = "500 11.5px Plex, sans-serif"; g.fillText("search-back", x, y - 18); }
+    }
+  }
+
+  function readouts(now){
+    const recent = det.filter(d => d.at <= now).pop();
+    if (recent && recent.s !== lastBeatShown){ lastBeatShown = recent.s; ledUntil = performance.now() + 120; }
+    $("#led").classList.toggle("on", performance.now() < ledUntil);
+    const bpm = hr ? String(Math.round(hr / 10)) : "---";
+    if ($("#seg").dataset.v !== bpm){ $("#seg").dataset.v = bpm; $("#seg").innerHTML = sevenSeg(bpm); }
+    $("#n-found").textContent = fmt(counts.found); $("#n-missed").textContent = fmt(counts.missed); $("#n-extra").textContent = fmt(counts.extra);
+    const sec = Math.floor(now / FS); $("#n-time").textContent = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
+  }
+
+  $("#rec-chips").addEventListener("click", e => { const b = e.target.closest(".chip"); if (b){ load(b.dataset.r); playing = true; $("#play").textContent = "Pause"; } });
+  document.querySelector(".segbtn").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; speed = +b.dataset.speed; document.querySelectorAll(".segbtn button").forEach(x => x.setAttribute("aria-pressed", x === b)); });
+  $("#play").addEventListener("click", () => {
+    if (t >= raw.length){ load(rec.record); playing = true; }
+    else playing = !playing;
+    $("#play").textContent = playing ? "Pause" : "Play";
+  });
+  if (!playing) $("#play").textContent = "Play";
+  window.playRecord = r => { load(r); playing = true; $("#play").textContent = "Pause"; $("#strip").scrollIntoView({behavior: reduceMotion ? "auto" : "smooth", block: "center"}); };
+  document.fonts.ready.then(() => load("100").then(() => requestAnimationFrame(frame)));
+}
+
+/* ---------- 48 tiles ---------- */
+function tiles(){
+  const rows = DOC.score.records, playable = new Set(DOC.excerpts.map(e => e.record));
+  const worst = Math.max(...rows.map(r => r.fn + r.fp));
+  $("#tiles").innerHTML = rows.map(r => {
+    const err = r.fn + r.fp;
+    return `<div class="tile ${r.paced ? "paced" : ""} ${playable.has(r.record) ? "playable" : ""}" data-r="${r.record}" tabindex="${playable.has(r.record) ? 0 : -1}">
+      <b>${r.record}</b>${pct(r.se, 1)} · ${pct(r.ppv, 1)}
+      <div class="bar"><i style="width:${Math.max(err ? 3 : 0, Math.sqrt(err / worst) * 100)}%"></i></div></div>`;
+  }).join("");
+  const tip = $("#tip"), byId = Object.fromEntries(rows.map(r => [r.record, r]));
+  $("#tiles").addEventListener("pointermove", e => {
+    const el = e.target.closest(".tile"); if (!el){ tip.style.opacity = 0; return; }
+    const r = byId[el.dataset.r];
+    tip.innerHTML = `<b>Record ${r.record}</b> · lead ${esc(r.lead)}${r.paced ? " · paced" : ""}<br>${fmt(r.beats)} beats: ${fmt(r.fn)} missed, ${fmt(r.fp)} extra<br>found ${pct(r.se)} · real ${pct(r.ppv)}${r.notes.length ? `<br><span style="opacity:.8">${esc(r.notes.join(" ").slice(0, 160))}</span>` : ""}${playable.has(r.record) ? "<br>Click to play it on the strip." : ""}`;
+    tip.style.left = Math.min(innerWidth - 320, e.clientX + 14) + "px"; tip.style.top = (e.clientY + 14) + "px"; tip.style.opacity = 1;
+  });
+  $("#tiles").addEventListener("pointerleave", () => tip.style.opacity = 0);
+  const go = e => { const el = e.target.closest(".tile.playable"); if (el) window.playRecord(el.dataset.r); };
+  $("#tiles").addEventListener("click", go);
+  $("#tiles").addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " "){ e.preventDefault(); go(e); } });
+}
+
+/* ---------- memory bars ---------- */
+function memory(){
+  const f = DOC.firmware, T = DOC.on_target;
+  const stackMax = T ? Math.max(...T.emulator.map(r => r.stack_used)) : 0;
+  const bar = (label, parts, total, note) => `<div class="row"><span>${label}</span><div class="track">${(() => { let x = 0; return parts.map(([v, c]) => { const s = `<span class="fill" style="left:${x / total * 100}%;width:${Math.max(.4, v / total * 100)}%;background:${c}"></span>`; x += v; return s; }).join(""); })()}</div><span class="small">${note}</span></div>`;
+  $("#mem").innerHTML =
+    bar("Flash", [[f.text, "var(--ink)"]], f.flash_total, `${fmt(f.text)} of ${fmt(f.flash_total)} B`) +
+    bar("RAM", [[f.data + f.bss, "var(--ink)"], [stackMax, "var(--found)"], [f.stack_reserved - stackMax, "#bcd0ee"]], f.ram_total, `${fmt(f.data + f.bss + f.stack_reserved)} of ${fmt(f.ram_total)} B`) +
+    `<p class="small" style="margin:6px 0 0"><span style="color:var(--ink);font-weight:600">■</span> code and variables &nbsp; <span style="color:var(--found);font-weight:600">■</span> stack used at most (${stackMax} B) &nbsp; <span style="color:#9cb6e0;font-weight:600">■</span> stack reserved but never touched</p>`;
+}
+
+function insnChart(v){
+  if (!v.length) return;
+  const lo = 100, hi = Math.ceil(Math.max(...v) / 50) * 50, x = n => 20 + (n - lo) / (hi - lo) * 480;
+  let s = `<line x1="20" x2="500" y1="40" y2="40" stroke="var(--hair)"/>`;
+  for (let k = lo; k <= hi; k += 50) s += `<line x1="${x(k)}" x2="${x(k)}" y1="40" y2="45" stroke="var(--ink-3)"/><text x="${x(k)}" y="60" text-anchor="middle" font-size="12" fill="var(--ink-3)">${k}</text>`;
+  v.forEach((n, i) => s += `<circle cx="${x(n)}" cy="${30 - (i % 3) * 7}" r="4" fill="var(--found)" fill-opacity=".75"/>`);
+  $("#insn").innerHTML = s;
+}
+
+function architecture(){
+  const box = (x, y, w, h, t, sub, dark) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="9" fill="${dark ? "var(--device)" : "#fff"}" stroke="${dark ? "var(--device)" : "var(--hair)"}"/><text x="${x + 12}" y="${y + 21}" ${dark ? 'style="fill:#fff"' : ""}>${t}</text><text class="sub" x="${x + 12}" y="${y + 38}" ${dark ? 'style="fill:#aab3bc"' : ""}>${sub}</text>`;
+  const arrow = (x1, y1, x2, y2, label) => `<path d="M${x1} ${y1} L${x2} ${y2}" stroke="var(--ink-2)" stroke-width="1.6" marker-end="url(#ah)"/>${label ? `<text class="sub" x="${(x1 + x2) / 2}" y="${(y1 + y2) / 2 - 7}" text-anchor="middle">${label}</text>` : ""}`;
+  $("#arch").innerHTML = `<svg viewBox="0 0 1080 190" role="img" aria-label="Data flow inside the firmware">
+    <defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 10 5 0 10z" fill="var(--ink-2)"/></marker></defs>
+    ${box(10, 20, 150, 52, "UART0 interrupt", "main.c · uart0_irq", true)}
+    ${box(210, 20, 150, 52, "Ring buffer, 1 KB", "ring.h · lock-free", false)}
+    ${box(410, 20, 170, 52, "COBS + CRC-16 check", "app.c · cobs.c · crc16.c", false)}
+    ${box(630, 20, 170, 52, "QRS detector", "qrs.c · ~170 instr/sample", true)}
+    ${box(850, 20, 210, 52, "Beat frame out", "app.c · seq, sample, RR, bpm", false)}
+    ${box(410, 116, 170, 52, "Main loop, WFI sleep", "main.c · wakes per byte", false)}
+    ${box(630, 116, 170, 52, "SysTick, 1 kHz", "32-bit clock, wake-up", false)}
+    ${arrow(160, 46, 208, 46, "bytes")}${arrow(360, 46, 408, 46, "")}${arrow(580, 46, 628, 46, "samples")}${arrow(800, 46, 848, 46, "beats")}
+    ${arrow(495, 114, 495, 74, "")}${arrow(715, 114, 715, 74, "")}
+  </svg>
+  <p class="small">The receive interrupt only copies bytes into the ring; all decoding and detection happen in the main loop, which sleeps whenever the ring is empty. Nothing allocates memory at run time: every buffer has a fixed size known at link time.</p>`;
+}
+
+function frame(){
+  const F = DOC.frame; if (!F.wire) return;
+  const hex = b => b.toString(16).padStart(2, "0").toUpperCase();
+  const d = F.decoded;
+  const groups = [["type", 0, 1, "0x81 = BEAT"], ["sequence", 1, 3, `frame ${F.fields.seq}`], ["R-peak sample", 3, 7, `#${fmt(F.fields.sample)}`], ["RR interval", 7, 9, F.fields.rr ? `${F.fields.rr} samples` : "first beat"], ["heart rate", 9, 11, `${F.fields.bpm.toFixed(1)} bpm`], ["flags", 11, 12, F.fields.flags & 4 ? "found while learning" : "none"], ["CRC-16", 12, 14, "checks all before"]];
+  $("#frame").innerHTML = `
+    <h3>On the wire: ${F.wire.length} bytes</h3>
+    <div class="bytes">${F.wire.map((b, i) => `<span class="byte ${i === F.wire.length - 1 ? "delim" : ""}">${hex(b)}</span>`).join("")}</div>
+    <p class="small">The last byte, 00, ends the frame. The first byte is COBS’s pointer to where the next zero was removed, so the frame itself contains no zeros.</p>
+    <h3 style="margin-top:16px">Decoded: ${d.length} bytes</h3>
+    <div class="fields">${groups.map(([name, a, b, note]) => `<div class="field ${a >= 3 && a < 12 ? "payload" : ""}"><div class="bs">${d.slice(a, b).map(x => `<span>${hex(x)}</span>`).join("")}</div><small><b>${name}</b><br>${note}</small></div>`).join("")}</div>
+    <p class="small" style="margin-top:12px">Numbers are little-endian. The host sends samples the same way: up to 64 per frame, with a sequence number the firmware uses to count lost frames.</p>`;
+}
+
+function tests(){
+  const T = DOC.on_target, S = DOC.score.all_48;
+  const nice = n => n.replace(/^test_/, "").replaceAll("_", " ");
+  const items = [
+    ...(T ? [[`all ${T.emulator.length} records give identical beats on the emulated Cortex-M3`, "firmware in QEMU"],
+             [`${T.uart.length} records stream through the UART interrupt path with no lost frames`, "firmware in QEMU"]] : []),
+    [`${pct(S.se)} of ${fmt(S.beats)} beats found, ${pct(S.ppv)} of detections real`, "EC57 score, 48 records"],
+    ["the browser build gives the same beats as the firmware", "WebAssembly"],
+    ["every record matches the checksums in its header", "data"],
+    ...DOC.unit.map(u => [nice(u.name), "C unit test, sanitizers on", u.ok]),
+  ];
+  $("#test-list").innerHTML = items.map(([name, kind, ok = true]) => `<div class="t"><span class="${ok ? "ok" : ""}" aria-label="${ok ? "passed" : "failed"}">${ok ? '<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M2 7.5 5.5 11 12 3.5" fill="none" stroke="#1f7a3f" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>' : "✗"}</span><div>${esc(name)}<small>${esc(kind)}</small></div></div>`).join("");
+}
+</script>
+</body>
+</html>
