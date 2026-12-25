@@ -77,7 +77,13 @@ def main() -> None:
         for tag, db in LEVELS.items():
             name = f"{rec}e{tag}"
             ref = np.array([t for t, _ in beats(fetch(f"{name}.atr"))], dtype=np.int64)
-            got = detect(load(name))
+            ecg = load(name)
+            got = detect(ecg)
+            stem = ROOT / "build" / "shaken" / f"{rec}_{db}"        # tools/still.mjs reads these
+            stem.parent.mkdir(parents=True, exist_ok=True)
+            ecg.astype("<i2").tofile(f"{stem}.ecg")
+            ref.astype("<u4").tofile(f"{stem}.beats")
+            Path(f"{stem}.det").write_text("".join(f"{t}\n" for t in got))
             a, b = ref[noisy(ref)], got[noisy(got)]
             found, missed, extra = match(a, b)
             rows.append({"record": rec, "db": db, "beats": len(a), "found": int(found), "missed": len(missed), "extra": len(extra)})

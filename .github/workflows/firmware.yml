@@ -32,7 +32,7 @@ jobs:
         with:
           path: data/nstdb
           key: nstdb-1.0.0-${{ github.run_id }}
-          restore-keys: nstdb-1.0.0-
+          restore-keys: nstdb-1.0.0
       - name: Build firmware (Cortex-M3), host tools and WebAssembly
         run: make firmware host wasm
       - name: C unit tests with sanitizers
@@ -48,7 +48,9 @@ jobs:
       - name: Console data
         run: python tools/site_data.py
       - name: And if they're moving? (MIT-BIH Noise Stress Test Database)
-        run: python tools/shake.py
+        run: |
+          python tools/shake.py
+          node tools/still.mjs
       - uses: actions/cache/save@v4
         if: always()
         with:
@@ -57,7 +59,7 @@ jobs:
       - name: The page's data, as text
         if: github.event_name == 'workflow_dispatch'
         run: |
-          tar cz -C site data/shake.json systole.wasm | base64 -w 4000 | sed 's/^/DATA /'
+          tar cz -C site data/shake.json data/still.json systole.wasm | base64 -w 4000 | sed 's/^/DATA /'
       - uses: actions/upload-pages-artifact@v3
         if: github.ref == 'refs/heads/main'
         with:
