@@ -28,6 +28,10 @@ jobs:
           tools/fetch_mitdb.sh
           python tools/mitdb.py verify data/mitdb
           python tools/mitdb.py export data/mitdb data/raw
+      - uses: actions/cache@v4
+        with:
+          path: data/nstdb
+          key: nstdb-1.0.0
       - name: Build firmware (Cortex-M3), host tools and WebAssembly
         run: make firmware host wasm
       - name: C unit tests with sanitizers
