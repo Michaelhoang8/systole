@@ -1,12 +1,12 @@
 # systole
 
-**Firmware for a heart-rate monitor, written in C for a small Arm chip. It finds 99.74% of the 109,494 heartbeats that cardiologists marked in 48 real hospital ECG recordings, runs in 3.2 KB of flash, and gives byte-for-byte the same answers on an emulated Cortex-M3, on a PC and in your browser.**
+<img src="docs/media/demo.webp" alt="A heart monitor with a glowing heart-rate display beside a scrolling heart trace, with each beat it counts marked underneath" width="100%">
 
-### [Open the console →](https://michaelhoang8.github.io/systole/)
+**The software inside a heart-rate monitor, small enough for a tiny chip. On 48 real hospital recordings it finds 99.74% of the 109,494 beats that heart doctors marked by hand.**
 
-<img src="docs/media/demo.webp" alt="The systole console: a monitor with a 7-segment heart-rate display beside a scrolling ECG strip, the detector's stages, a score for every record, and the firmware's memory and protocol" width="100%">
+### [Watch it work](https://michaelhoang8.github.io/systole/) · [Shake it](https://michaelhoang8.github.io/systole/shake.html)
 
-The console plays real recordings onto ECG paper, with the cardiologists' beat labels above the trace and the firmware's beats below. The detector is the same C file the firmware is built from, compiled to 4.8 KB of WebAssembly. Missed beats are circled and extra detections crossed, as they happen.
+The page plays real recordings onto heart-trace paper, with the doctors' marks above and the monitor's beats below. Missed beats are circled and extra ones crossed, as they happen. It's the same C code the chip runs: 3.2 KB of it there, and compiled again for your browser.
 
 ## Results
 
@@ -26,6 +26,25 @@ For comparison, Pan & Tompkins' 1985 paper reports detecting 99.3% of QRS comple
 | RAM | 2,820 bytes of variables + 4 KB reserved for the stack. The deepest stack ever touched was **584 bytes** |
 | Work per sample | **112–223 instructions** (median 171), counted by QEMU. At 360 samples a second that is under 0.2% of a 50 MHz Cortex-M3 |
 | Run-time allocation | None. No heap, no C library, no operating system |
+
+## Shake it
+
+<img src="docs/media/shake.webp" alt="A pink diner page with a milkshake that shakes. As a slider moves up, the heart trace gets messier and made-up beats appear" width="100%">
+
+Ordinary recordings are the easy part. [This page](https://michaelhoang8.github.io/systole/shake.html) adds the real wobble of a loose sticker, tense muscles or breathing, and you choose how much. Over the standard half-hour tests:
+
+| Wobble, next to a heartbeat | Beats found, of 1,856 | Beats made up |
+|---|---:|---:|
+| A sixteenth as strong | 1,856 | 0 |
+| An eighth | 1,856 | 1 |
+| A quarter | 1,855 | 370 |
+| Half | 1,811 | 1,124 |
+| The same | 1,694 | 1,623 |
+| Twice | 1,345 | 1,841 |
+
+So it hardly misses. It makes things up, and that looks like a racing heart in someone who's only fidgeting.
+
+A good monitor should say “hold still” instead of showing that number. I tried a [published set of checks](https://doi.org/10.1109/JBHI.2014.2338351) without changing its limits. In the shaken recordings it caught 498 of the 499 ten-second stretches with a wrong count. But in the 48 ordinary recordings it also said “hold still” for 20% of the counts that were right, mostly for people whose hearts beat unevenly. It's good at spotting a loose sticker, and it shouldn't be used to wave away an odd rhythm.
 
 ## Screenshots
 
@@ -87,6 +106,7 @@ Everything below runs in GitHub Actions on every push. The console is published 
 * **The 48-record score**, which fails the build below 99.7% sensitivity or 99.6% precision.
 * **Firmware in QEMU** must match the PC build on every record, plus three UART runs with zero corrupt, lost or overrun frames.
 * **The WebAssembly build** must match the PC build on every record.
+* **Shake it**: the noise test and the “hold still” checks run again from the original recordings, 5 tests of the maths behind them, and a browser uses the page at computer and phone size.
 * **13 Python tests**: the EC57 matcher, the host's COBS and CRC code, every record's header checksums, and the published total of 109,494 beats.
 * **All C code compiles with `-Wall -Wextra -Wconversion -Werror`.**
 
@@ -103,6 +123,7 @@ python tools/mitdb.py export data/mitdb data/raw
 make firmware host unit wasm                  # cross-compile, build, unit tests
 make score                                    # all 48 records against the annotations
 python tools/on_target.py                     # the firmware in QEMU vs the PC build (~3 min)
+python tools/shake.py && node tools/still.mjs     # the shaken recordings (~40 MB more)
 python tools/site_data.py && python -m http.server -d site
 ```
 
@@ -112,8 +133,8 @@ python tools/site_data.py && python -m http.server -d site
 * **The emulator image swaps the serial link.** QEMU's model of this UART is slow for long streams, so full recordings go through `systole-emu.elf`, which reads and writes the identical protocol bytes over semihosting. The UART path itself is tested on one-minute stretches, paced to avoid the emulator's buffer overruns. Separately, QEMU didn't wake from `WFI` for an interrupt that was pending while masked, so the idle loop uses a 1 kHz SysTick wake-up instead of the tighter idiom. Both choices are commented in `main.c`.
 * **No separate test set.** I developed and tuned the detector while looking at the same 48 records it is scored on, as most published detectors on this database are. Its parameters are the textbook ones and were not fitted per record, but a fresh database would be a fairer test.
 * **It detects beats; it doesn't diagnose.** It finds QRS complexes and heart rate on one lead. Telling normal beats from abnormal ones is a different, harder problem.
-* **Not a medical device.** This is a portfolio project and has not been validated for clinical use.
+* **Not a medical device.** It has not been validated for clinical use.
 
 ## Data and credits
 
-MIT-BIH Arrhythmia Database: Moody GB, Mark RG, *The impact of the MIT-BIH Arrhythmia Database*, IEEE Eng in Med and Biol 20(3):45–50 (2001), via [PhysioNet](https://physionet.org/content/mitdb/1.0.0/) (Goldberger et al., 2000), Open Data Commons Attribution License 1.0. The detector follows Pan J, Tompkins WJ, *A Real-Time QRS Detection Algorithm*, IEEE Trans Biomed Eng 32(3):230–236 (1985); the C implementation is my own. Type: IBM Plex Sans Condensed, SIL Open Font License (licence in `site/fonts`).
+MIT-BIH Arrhythmia Database: Moody GB, Mark RG, *The impact of the MIT-BIH Arrhythmia Database*, IEEE Eng in Med and Biol 20(3):45–50 (2001), via [PhysioNet](https://physionet.org/content/mitdb/1.0.0/) (Goldberger et al., 2000), Open Data Commons Attribution License 1.0. The detector follows Pan J, Tompkins WJ, *A Real-Time QRS Detection Algorithm*, IEEE Trans Biomed Eng 32(3):230–236 (1985); the C implementation is my own. Shaken recordings: Moody GB, Muldrow WE, Mark RG, *A noise stress test for arrhythmia detectors*, Computers in Cardiology 11:381–384 (1984), via [PhysioNet](https://physionet.org/content/nstdb/1.0.0/). “Hold still” checks: Orphanidou C and others, *Signal-Quality Indices for the Electrocardiogram and Photoplethysmogram*, IEEE J Biomed Health Inform 19(3):832–838 (2015). Type: IBM Plex Sans Condensed, Pacifico and Josefin Sans, SIL Open Font License (licences in `site/fonts`).

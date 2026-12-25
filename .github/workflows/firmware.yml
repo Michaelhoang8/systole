@@ -51,15 +51,17 @@ jobs:
         run: |
           python tools/shake.py
           node tools/still.mjs
+          node --test tests/shake.test.mjs
+      - name: Use the page like a person would, on a computer and a phone
+        run: |
+          pip install playwright && playwright install --with-deps chromium
+          python -m http.server 8931 -d site & sleep 2
+          python tools/browser_check.py http://localhost:8931/shake.html
       - uses: actions/cache/save@v4
         if: always()
         with:
           path: data/nstdb
           key: nstdb-1.0.0-${{ github.run_id }}-${{ github.run_attempt }}
-      - name: The page's data, as text
-        if: github.event_name == 'workflow_dispatch'
-        run: |
-          tar cz -C site data/shake.json data/still.json systole.wasm | base64 -w 4000 | sed 's/^/DATA /'
       - uses: actions/upload-pages-artifact@v3
         if: github.ref == 'refs/heads/main'
         with:

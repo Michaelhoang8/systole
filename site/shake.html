@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shake it</title>
+<meta name="description" content="A heart monitor that finds 99.7% of beats, until you move. Shake a real recording and watch it start counting beats that aren't there.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23ffb9c9'/%3E%3Ccircle cx='15' cy='19' r='9' fill='%23c8102e'/%3E%3Cpath d='M16 11c1-5 5-7 9-7' stroke='%233b1a16' stroke-width='2.500' fill='none'/%3E%3C/svg%3E">
+<style>
+@font-face{font-family:Pacifico;src:url(fonts/pacifico-latin-400-normal.woff2) format("woff2")}
+@font-face{font-family:Josefin;src:url(fonts/josefin-sans-latin-500-normal.woff2) format("woff2");font-weight:500}
+@font-face{font-family:Josefin;src:url(fonts/josefin-sans-latin-700-normal.woff2) format("woff2");font-weight:700}
+:root{--straw:#ffb9c9;--deep:#f58aa5;--mint:#bdeedd;--cherry:#c8102e;--milk:#fffaf0;--cocoa:#3b1a16;--teal:#0d6b60}
+*{box-sizing:border-box}
+body{margin:0;background:var(--straw);color:var(--cocoa);font:500 20px/1.45 Josefin,sans-serif}
+h1,h2{font-family:Pacifico,cursive;font-weight:400;margin:0}
+h2{font-size:clamp(32px,4.2vw,50px);line-height:1.25;color:var(--cherry);margin-bottom:.25em}
+p{margin:0 0 .8em;max-width:60ch}
+a{color:var(--cherry);font-weight:700}
+:focus-visible{outline:4px solid var(--teal);outline-offset:4px}
+.wide{max-width:1140px;margin:0 auto;padding:0 28px}
+header{background:repeating-linear-gradient(90deg,#ffc7d4 0 60px,var(--straw) 60px 120px);overflow:hidden}
+.bar{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:30px;align-items:end;min-height:470px}
+.bar>div{padding:50px 0 60px}
+h1{font-size:clamp(84px,15vw,190px);line-height:1.15;color:#fff;text-shadow:0 5px 0 var(--cherry),0 0 34px #ff5f8a99;margin:-.12em 0 .05em}
+.lede{font-size:clamp(21px,2.2vw,26px);line-height:1.38;max-width:34ch;font-weight:700}
+#glass{width:300px;display:block;transform-origin:50% 100%}
+.floor{height:76px;background:conic-gradient(#201412 25%,#fffaf0 0 50%,#201412 0 75%,#fffaf0 0) 0 0/64px 64px;border-top:12px solid #cfd8dc;box-shadow:inset 0 4px 0 #90a0a7}
+main{background:var(--mint);padding-bottom:70px}
+section{padding-top:64px}
+.menu{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px 40px;background:var(--milk);border:4px solid var(--cherry);border-radius:26px;padding:26px 30px 22px;margin:22px 0}
+fieldset{border:0;padding:0;margin:0;min-width:0}
+legend,label.t{font-weight:700;padding:0;display:block;margin-bottom:8px}
+.pick{display:flex;flex-wrap:wrap;gap:10px}
+.pick label{cursor:pointer}
+.pick input{position:absolute;opacity:0}
+.pick span{display:block;padding:11px 18px 8px;border-radius:99px;border:3px solid var(--cocoa);font-weight:700;line-height:1.2;background:#fff}
+.pick input:checked+span{background:var(--cherry);border-color:var(--cherry);color:#fff}
+.pick input:focus-visible+span{outline:4px solid var(--teal);outline-offset:3px}
+.much{grid-column:1/-1}
+input[type=range]{appearance:none;width:100%;height:44px;background:none;margin:0;cursor:pointer}
+input[type=range]::-webkit-slider-runnable-track{height:16px;border-radius:9px;background:repeating-linear-gradient(115deg,#fff 0 12px,var(--cherry) 12px 24px);border:3px solid var(--cocoa)}
+input[type=range]::-moz-range-track{height:10px;border-radius:9px;background:repeating-linear-gradient(115deg,#fff 0 12px,var(--cherry) 12px 24px);border:3px solid var(--cocoa)}
+input[type=range]::-webkit-slider-thumb{appearance:none;width:40px;height:40px;margin-top:-15px;border-radius:50%;background:radial-gradient(circle at 34% 30%,#ff9db0 0 12%,var(--cherry) 14%);border:3px solid var(--cocoa)}
+input[type=range]::-moz-range-thumb{width:34px;height:34px;border-radius:50%;background:radial-gradient(circle at 34% 30%,#ff9db0 0 12%,var(--cherry) 14%);border:3px solid var(--cocoa)}
+#much{color:var(--cherry)}
+.slip{background:#fff;padding:20px 0 12px;clip-path:polygon(0 10px,1.5% 0,3% 10px,4.5% 0,6% 10px,7.5% 0,9% 10px,10.5% 0,12% 10px,13.5% 0,15% 10px,16.5% 0,18% 10px,19.5% 0,21% 10px,22.5% 0,24% 10px,25.5% 0,27% 10px,28.5% 0,30% 10px,31.5% 0,33% 10px,34.5% 0,36% 10px,37.5% 0,39% 10px,40.5% 0,42% 10px,43.5% 0,45% 10px,46.5% 0,48% 10px,49.5% 0,51% 10px,52.5% 0,54% 10px,55.5% 0,57% 10px,58.5% 0,60% 10px,61.5% 0,63% 10px,64.5% 0,66% 10px,67.5% 0,69% 10px,70.5% 0,72% 10px,73.5% 0,75% 10px,76.5% 0,78% 10px,79.5% 0,81% 10px,82.5% 0,84% 10px,85.5% 0,87% 10px,88.5% 0,90% 10px,91.5% 0,93% 10px,94.5% 0,96% 10px,97.5% 0,100% 10px,100% 100%,0 100%)}
+canvas{display:block;width:100%;height:300px}
+.key{display:flex;flex-wrap:wrap;gap:4px 28px;padding:6px 24px 0;font-size:18px}
+.key span{display:inline-flex;align-items:center;gap:9px}
+.key svg{width:24px;height:24px;flex:none}
+.tally{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) minmax(0,1.5fr);gap:18px;margin-top:20px}
+.tally div{background:var(--milk);border-radius:20px;padding:18px 20px 12px;line-height:1.2}
+.tally b{display:block;font-size:52px;line-height:1.05}
+.tally .say{background:var(--teal);color:#fff;display:flex;flex-direction:column;justify-content:center}
+.tally .say b{font:400 34px/1.35 Pacifico}
+.tally .say.move{background:var(--cherry)}
+.shakes{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:14px;margin:30px 0 8px;align-items:end}
+.shakes figure{margin:0;text-align:center;line-height:1.2;font-size:18px}
+.shakes svg{width:100%;max-width:150px;display:block;margin:0 auto 6px}
+.shakes b{display:block;font-size:21px}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px;margin-top:24px}
+.card{background:var(--milk);border-radius:26px;padding:28px 30px 18px}
+.card b.n{font:400 58px/1.3 Pacifico;color:var(--cherry);display:block}
+.dots{display:flex;flex-wrap:wrap;gap:5px;margin:6px 0 14px}
+.dots i{width:26px;height:26px;border-radius:50%;background:var(--mint);border:2px solid var(--cocoa);position:relative;overflow:hidden}
+.dots i::after{content:"";position:absolute;inset:auto 0 0 0;height:var(--h);background:var(--cherry)}
+footer{background:var(--cocoa);color:#ffe9ee;padding:44px 0 50px;font-size:18px}footer a{color:#ffb9c9}footer p{max-width:78ch}
+footer h2{color:#ffb9c9;font-size:32px}
+#broken{display:none;background:#fff;padding:16px;border-radius:14px;font-weight:700}
+@media(max-width:800px){
+ .wide{padding:0 18px}.bar{grid-template-columns:minmax(0,1fr);min-height:0}.bar>div{padding:26px 0 0}#glass{width:190px;margin:0 auto}
+ .menu,.two{grid-template-columns:minmax(0,1fr);padding:20px 18px}.two{padding:0}
+ .tally{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.tally div{padding:14px 12px 8px;font-size:17px}.tally b{font-size:38px}.tally .say{grid-column:1/-1}
+ .shakes{grid-template-columns:repeat(3,minmax(0,1fr))}canvas{height:230px}
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="wide bar">
+    <div>
+      <h1>Shake it</h1>
+      <p class="lede">This heart monitor finds 99.7% of the beats in ordinary recordings. Shake the sticker it listens through, and it starts counting beats that never happened.</p>
+    </div>
+    <svg id="glass" viewBox="0 0 300 420" aria-hidden="true">
+      <path d="M196 22l16-10 9 14-34 150-22-5z" fill="#fff" stroke="#3b1a16" stroke-width="5" stroke-linejoin="round"/><path d="M190 52l22 5M183 82l22 5M176 112l22 5" stroke="#c8102e" stroke-width="9"/>
+      <path d="M72 168c-20-6-20-34 4-38 2-26 34-34 48-18 14-22 52-18 58 6 22-6 42 14 30 32 16 6 14 24-2 26z" fill="#fffaf0" stroke="#3b1a16" stroke-width="5" stroke-linejoin="round"/>
+      <circle cx="124" cy="92" r="24" fill="#c8102e" stroke="#3b1a16" stroke-width="5"/><circle cx="116" cy="84" r="6" fill="#ff9db0"/><path d="M128 70c2-24 16-40 34-44" fill="none" stroke="#3b1a16" stroke-width="5" stroke-linecap="round"/>
+      <path d="M62 168h170l-26 196H88z" fill="#ff8fab"/><path d="M70 222c30 16 60-14 92 2s46 6 62-2l-18 142H88z" fill="#f26d8f"/>
+      <path d="M62 168h170l-26 196H88z" fill="none" stroke="#3b1a16" stroke-width="6" stroke-linejoin="round"/><path d="M88 190l14 150M112 190l8 150" stroke="#fff" stroke-width="7" stroke-linecap="round" opacity=".55"/>
+      <path d="M120 366h54v24h34c10 0 14 20 4 24H84c-10-4-6-24 4-24h32z" fill="#dfeaec" stroke="#3b1a16" stroke-width="6" stroke-linejoin="round"/>
+      <path d="M147 262l-20-20c-14-16 8-34 20-16 12-18 34 0 20 16z" fill="#fff"/>
+    </svg>
+  </div>
+  <div class="floor"></div>
+</header>
+<main>
+  <div class="wide">
+    <section>
+      <h2>Give it a shake</h2>
+      <p>These are real heartbeats and real interference, recorded from real people. The detector is the same code that runs on the chip, working in your browser right now.</p>
+      <p id="broken">The recordings didn't load. Try refreshing the page.</p>
+      <div class="menu">
+        <fieldset><legend>Whose heart?</legend><div class="pick" id="who"></div></fieldset>
+        <fieldset><legend>What's getting in the way?</legend><div class="pick" id="what"></div></fieldset>
+        <div class="much"><label class="t" for="how">How much? <span id="much"></span></label><input type="range" id="how" min="0" max="6" step="1" value="4"></div>
+      </div>
+      <div class="slip"><canvas id="strip" role="img" aria-label="The recording, with each beat the monitor counted"></canvas>
+        <div class="key">
+          <span><svg viewBox="0 0 24 24"><circle cx="12" cy="15" r="7" fill="#c8102e"/><path d="M12 8c0-4 3-6 6-6" stroke="#3b1a16" stroke-width="2" fill="none"/></svg>a real beat, counted</span>
+          <span><svg viewBox="0 0 24 24"><circle cx="12" cy="14" r="7" fill="none" stroke="#3b1a16" stroke-width="2.500" stroke-dasharray="3 3"/></svg>a real beat, missed</span>
+          <span><svg viewBox="0 0 24 24"><path d="M5 7l14 12M19 7L5 19" stroke="#0d6b60" stroke-width="4" stroke-linecap="round"/></svg>made up</span>
+        </div></div>
+      <div class="tally" aria-live="polite"><div><b id="real"></b>real beats this minute</div><div><b id="missed"></b>missed</div><div><b id="made"></b>made up</div><div class="say" id="say"><b id="saysWhat"></b><span id="saysWhy"></span></div></div>
+    </section>
+    <section>
+      <h2>It hardly ever misses. It makes things up.</h2>
+      <p>The standard test: two half-hour recordings with a loose sticker's wobble added at six strengths. The glass fills with real beats found. The sprinkles are beats that weren't there.</p>
+      <div class="shakes" id="shakes"></div>
+      <p id="lesson"></p>
+    </section>
+    <section>
+      <h2>So it should know when to say “hold still”</h2>
+      <p>I tried a published set of checks on every ten seconds: is the heart rate believable, are the gaps between beats even, and do the beats look like each other? I kept the published limits as they were.</p>
+      <div class="two">
+        <div class="card"><b class="n" id="caught"></b><p>of the wrong counts were caught in the shaken recordings. That's <span id="caughtOf"></span>.</p></div>
+        <div class="card"><b class="n" id="cried"></b><p>of good counts got a “hold still” as well, in the 48 ordinary recordings. That's <span id="criedOf"></span>.</p></div>
+      </div>
+      <p style="margin-top:26px" id="who48"></p>
+      <div class="dots" id="dots"></div>
+      <p>So these checks are fine for telling someone their sticker is loose. They aren't fine for ignoring what a heart is doing, because an uneven heartbeat is just what you'd want a monitor to notice.</p>
+    </section>
+  </div>
+</main>
+<footer><div class="wide">
+  <h2>Good to know</h2>
+  <p>A count is “wrong” here when it's off by more than one beat in ten seconds. A beat is “found” if the monitor marks it within 150 milliseconds. How much shaking is measured the way the test's authors do it, against the size of a heartbeat.</p>
+  <p>The half-hour tests only used a loose sticker's wobble, on two people. The muscle and breathing recordings are for you to play with. Breathing is slow, so the first filter takes nearly all of it out.</p>
+  <p>This isn't a medical device and hasn't been checked for medical use.</p>
+  <p>Heartbeats and interference: <a href="https://physionet.org/content/nstdb/1.0.0/">MIT-BIH Noise Stress Test Database</a> (Moody, Muldrow and Mark, 1984) and <a href="https://physionet.org/content/mitdb/1.0.0/">Arrhythmia Database</a>, from PhysioNet, ODC Attribution License. Checks: Orphanidou and others, IEEE Journal of Biomedical and Health Informatics 19(3), 2015.</p>
+  <p><a href="./">Back to the monitor</a></p>
+</div></footer>
+<script type="module" src="shake.js"></script>
+</body>
+</html>

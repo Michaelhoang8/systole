@@ -1,0 +1,4 @@
+*.woff2 binary
+*.webp binary
+*.mp4 binary
+OFL-*.txt -text -whitespace
