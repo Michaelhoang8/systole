@@ -11,6 +11,7 @@ import base64
 import json
 import subprocess
 import sys
+import time
 import urllib.request
 from pathlib import Path
 
@@ -32,7 +33,14 @@ def fetch(name: str) -> Path:
     path = DATA / name
     if not path.exists():
         DATA.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(urllib.request.urlopen(f"{BASE}/{name}", timeout=120).read())
+        for wait in (5, 15, 30, 60, 90, None):          # the site is often busy
+            try:
+                path.write_bytes(urllib.request.urlopen(f"{BASE}/{name}", timeout=60).read())
+                break
+            except OSError:
+                if wait is None:
+                    raise
+                time.sleep(wait)
     return path
 
 
