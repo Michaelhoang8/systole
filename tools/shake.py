@@ -1,0 +1,100 @@
+"""Does it still count properly when the person's moving?
+
+Runs the detector on the MIT-BIH Noise Stress Test Database: two ordinary recordings with real
+electrode noise added, at six strengths. The first five minutes of each are clean, so they're left out.
+
+    python tools/shake.py            writes site/data/shake.json
+"""
+from __future__ import annotations
+
+import base64
+import json
+import subprocess
+import sys
+import urllib.request
+from pathlib import Path
+
+import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from mitdb import beats, checksum, read_header, read_signals  # noqa: E402
+from score import match  # noqa: E402
+
+ROOT = Path(__file__).resolve().parents[1]
+DATA, OUT = ROOT / "data" / "nstdb", ROOT / "site" / "data" / "shake.json"
+BASES = ("https://physionet-open.s3.amazonaws.com/nstdb/1.0.0", "https://physionet.org/files/nstdb/1.0.0")
+LEVELS = {"24": 24, "18": 18, "12": 12, "06": 6, "00": 0, "_6": -6}
+FS, QUIET = 360, 5 * 60 * 360
+LISTEN = 90                     # seconds of each recording the page gets
+
+
+def fetch(name: str) -> Path:
+    path = DATA / name
+    if not path.exists():
+        DATA.mkdir(parents=True, exist_ok=True)
+        for base in BASES:
+            try:
+                path.write_bytes(urllib.request.urlopen(f"{base}/{name}", timeout=60).read())
+                break
+            except OSError as error:
+                print(f"{base}/{name}: {error}", file=sys.stderr)
+        else:
+            raise SystemExit(f"could not download {name}")
+    return path
+
+
+def load(name: str) -> np.ndarray:
+    h = read_header(fetch(f"{name}.hea"))
+    x = read_signals(fetch(f"{name}.dat"), h.length)
+    assert checksum(x[:, 0]) == h.checksums[0], f"{name} was damaged on the way"
+    return x[:, 0]
+
+
+def detect(x: np.ndarray) -> np.ndarray:
+    tmp = ROOT / "build" / "shake.ecg"
+    tmp.parent.mkdir(exist_ok=True)
+    x.astype("<i2").tofile(tmp)
+    said = subprocess.run([ROOT / "build" / "detect", tmp], capture_output=True, text=True, check=True).stdout.split("\n")
+    return np.array([int(line.split()[0]) for line in said if line], dtype=np.int64)
+
+
+def noisy(times: np.ndarray) -> np.ndarray:
+    """After five quiet minutes the noise comes and goes, two minutes on and two off."""
+    return (times >= QUIET) & ((times - QUIET) // (2 * 60 * FS) % 2 == 0)
+
+
+def main() -> None:
+    rows, listen = [], {}
+    for rec in ("118", "119"):
+        for tag, db in LEVELS.items():
+            name = f"{rec}e{tag}"
+            ref = np.array([t for t, _ in beats(fetch(f"{name}.atr"))], dtype=np.int64)
+            got = detect(load(name))
+            a, b = ref[noisy(ref)], got[noisy(got)]
+            found, missed, extra = match(a, b)
+            rows.append({"record": rec, "db": db, "beats": len(a), "found": int(found), "missed": len(missed), "extra": len(extra)})
+    pack = lambda x: base64.b64encode(x.astype("<i2").tobytes()).decode()  # noqa: E731
+    start, n = QUIET - 60 * FS, LISTEN * FS
+    for rec in ("118", "119"):
+        x = load(f"{rec}e24")[start - 0:start + 60 * FS]
+        ref = np.array([t for t, _ in beats(fetch(f"{rec}e24.atr"))], dtype=np.int64)
+        ref = ref[(ref >= start) & (ref < start + 60 * FS)] - start
+        listen[rec] = {"ecg": pack(x), "beats": ref.tolist()}
+    noise = {}
+    for name in ("em", "ma", "bw"):
+        x = load(name)[:n].astype(np.float64)
+        x = x[: 60 * FS] - np.median(x[: 60 * FS])
+        noise[name] = {"signal": pack(np.clip(x, -2047, 2047)), "rms": round(float(np.sqrt(np.mean(x ** 2))), 2)}
+    total = []
+    for db in LEVELS.values():
+        sel = [r for r in rows if r["db"] == db]
+        s = {k: sum(r[k] for r in sel) for k in ("beats", "found", "missed", "extra")}
+        total.append({"db": db, **s})
+    OUT.parent.mkdir(parents=True, exist_ok=True)
+    OUT.write_text(json.dumps({"fs": FS, "rows": rows, "total": total, "ecg": listen, "noise": noise}))
+    for t in total:
+        print(t)
+
+
+if __name__ == "__main__":
+    main()
